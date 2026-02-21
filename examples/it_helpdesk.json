@@ -1,0 +1,235 @@
+{
+  "version": "1.0",
+  "id": "workflow_it_helpdesk",
+  "name": "IT Helpdesk",
+  "global_config": {
+    "stt": { "provider": "deepgram", "model": "nova-3", "language": "en" },
+    "llm": { "provider": "openai", "model": "gpt-4.1-mini", "temperature": 0.3 },
+    "tts": { "provider": "cartesia", "model": "sonic-3", "voice_id": "" },
+    "allow_interruptions": true
+  },
+  "parameters": [
+    { "name": "employee_name", "type": "string", "description": "Employee's full name", "required": true },
+    { "name": "employee_id", "type": "string", "description": "Employee ID number", "required": true },
+    { "name": "issue_category", "type": "enum", "enum_values": ["password_reset", "vpn", "hardware", "software", "email", "other"], "description": "Category of IT issue", "required": true }
+  ],
+  "tools": [
+    {
+      "id": "tool_create_ticket",
+      "name": "create_ticket",
+      "type": "webhook",
+      "description": "Create a support ticket in the ticketing system",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "employee_id": { "type": "string", "description": "Employee ID" },
+          "category": { "type": "string", "description": "Issue category" },
+          "description": { "type": "string", "description": "Issue description" },
+          "priority": { "type": "string", "enum": ["low", "medium", "high", "critical"], "description": "Ticket priority" }
+        },
+        "required": ["employee_id", "category", "description", "priority"]
+      },
+      "webhook": {
+        "url": "https://api.example.com/tickets",
+        "method": "POST",
+        "headers": {},
+        "timeout_seconds": 10
+      }
+    }
+  ],
+  "mcp_servers": [],
+  "integrations": [],
+  "nodes": [
+    {
+      "id": "node_triage",
+      "type": "conversation",
+      "position": { "x": 350, "y": 0 },
+      "data": {
+        "name": "Triage Agent",
+        "instructions": "You are an IT helpdesk agent. Verify the caller's identity (name and employee ID). Then ask them to describe their IT issue. Categorize it as: password_reset, vpn, hardware, software, email, or other. Be patient and ask clarifying questions if needed.",
+        "on_enter_message": "Welcome to IT support. Ask the caller for their name and employee ID, then what issue they're experiencing.",
+        "tools": [],
+        "mcp_servers": [],
+        "extract_parameters": ["employee_name", "employee_id", "issue_category"],
+        "overrides": {},
+        "integration_tools": []
+      }
+    },
+    {
+      "id": "node_password",
+      "type": "conversation",
+      "position": { "x": 0, "y": 300 },
+      "data": {
+        "name": "Password Reset Agent",
+        "instructions": "Help {{employee_name}} (ID: {{employee_id}}) reset their password. Walk them through these steps:\n1. Go to https://sso.company.com/reset\n2. Enter their employee ID\n3. Verify via the email on file or their phone\n4. Set a new password (min 12 chars, must include uppercase, lowercase, number, and special character)\n5. Wait 5 minutes for the change to propagate, then try logging in\n\nIf they can't access their email either, this needs to be escalated to a ticket.",
+        "on_enter_message": "Walk {{employee_name}} through the self-service password reset process.",
+        "tools": ["tool_create_ticket"],
+        "mcp_servers": [],
+        "extract_parameters": [],
+        "overrides": {},
+        "integration_tools": []
+      }
+    },
+    {
+      "id": "node_vpn",
+      "type": "conversation",
+      "position": { "x": 250, "y": 300 },
+      "data": {
+        "name": "VPN Support Agent",
+        "instructions": "Help {{employee_name}} with VPN issues. Common troubleshooting steps:\n1. Check internet connection (try loading a website)\n2. Restart the VPN client\n3. Clear VPN cache: Settings > VPN > Clear Cache\n4. Check if they're using the latest version (v4.2+)\n5. Try connecting to a different VPN server (US-East, US-West, EU-Central)\n6. Disable any other VPN or proxy software\n7. Restart computer and try again\n\nIf none of these work, create a ticket with priority 'medium'.",
+        "on_enter_message": "Help {{employee_name}} troubleshoot their VPN connection step by step.",
+        "tools": ["tool_create_ticket"],
+        "mcp_servers": [],
+        "extract_parameters": [],
+        "overrides": {},
+        "integration_tools": []
+      }
+    },
+    {
+      "id": "node_general",
+      "type": "conversation",
+      "position": { "x": 500, "y": 300 },
+      "data": {
+        "name": "General IT Agent",
+        "instructions": "Help {{employee_name}} with their IT issue. Try basic troubleshooting first: have they restarted the application? Restarted their computer? Checked for updates? If the issue is complex or requires elevated access, create a support ticket.",
+        "on_enter_message": "Help {{employee_name}} troubleshoot their issue step by step.",
+        "tools": ["tool_create_ticket"],
+        "mcp_servers": [],
+        "extract_parameters": [],
+        "overrides": {},
+        "integration_tools": []
+      }
+    },
+    {
+      "id": "node_escalate",
+      "type": "conversation",
+      "position": { "x": 750, "y": 300 },
+      "data": {
+        "name": "Escalation Agent",
+        "instructions": "{{employee_name}}'s issue requires escalation (category: {{issue_category}}). Create a support ticket and let them know an on-site technician will be assigned. For hardware issues, ask about the device type, model, and specific symptoms. Set priority based on impact: critical if they can't work at all, high if significantly impacted.",
+        "on_enter_message": "Let {{employee_name}} know this will be escalated and collect additional details for the ticket.",
+        "tools": ["tool_create_ticket"],
+        "mcp_servers": [],
+        "extract_parameters": [],
+        "overrides": {},
+        "integration_tools": []
+      }
+    },
+    {
+      "id": "node_resolved",
+      "type": "end_call",
+      "position": { "x": 200, "y": 520 },
+      "data": {
+        "name": "Resolved",
+        "closing_message": "Glad we could help, {{employee_name}}. If you run into any other issues, don't hesitate to call back. Have a productive day!"
+      }
+    },
+    {
+      "id": "node_ticketed",
+      "type": "end_call",
+      "position": { "x": 550, "y": 520 },
+      "data": {
+        "name": "Ticket Created",
+        "closing_message": "A support ticket has been created for you, {{employee_name}}. Our team will reach out within 2 business hours. Is there anything else I can help with before we end the call?"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_triage_password",
+      "source": "node_triage",
+      "target": "node_password",
+      "label": "issue_category = password_reset",
+      "data": {
+        "condition_type": "rule",
+        "ai_condition": "",
+        "rule_variable": "parameters.issue_category",
+        "rule_operator": "equals",
+        "rule_value": "password_reset"
+      }
+    },
+    {
+      "id": "e_triage_vpn",
+      "source": "node_triage",
+      "target": "node_vpn",
+      "label": "issue_category = vpn",
+      "data": {
+        "condition_type": "rule",
+        "ai_condition": "",
+        "rule_variable": "parameters.issue_category",
+        "rule_operator": "equals",
+        "rule_value": "vpn"
+      }
+    },
+    {
+      "id": "e_triage_escalate",
+      "source": "node_triage",
+      "target": "node_escalate",
+      "label": "issue_category = hardware",
+      "data": {
+        "condition_type": "rule",
+        "ai_condition": "",
+        "rule_variable": "parameters.issue_category",
+        "rule_operator": "equals",
+        "rule_value": "hardware"
+      }
+    },
+    {
+      "id": "e_triage_general",
+      "source": "node_triage",
+      "target": "node_general",
+      "label": "Other IT issue",
+      "data": { "condition_type": "ai", "ai_condition": "The employee's identity has been verified and their issue has been categorized as software, email, or other" }
+    },
+    {
+      "id": "e_pw_resolved",
+      "source": "node_password",
+      "target": "node_resolved",
+      "label": "The password has been successfully reset and the employee can log in",
+      "data": { "condition_type": "ai", "ai_condition": "The password has been successfully reset and the employee can log in" }
+    },
+    {
+      "id": "e_pw_ticket",
+      "source": "node_password",
+      "target": "node_ticketed",
+      "label": "The self-service reset didn't work and a support ticket was created",
+      "data": { "condition_type": "ai", "ai_condition": "The self-service reset didn't work and a support ticket was created" }
+    },
+    {
+      "id": "e_vpn_resolved",
+      "source": "node_vpn",
+      "target": "node_resolved",
+      "label": "The VPN is now working after troubleshooting",
+      "data": { "condition_type": "ai", "ai_condition": "The VPN is now working after troubleshooting" }
+    },
+    {
+      "id": "e_vpn_ticket",
+      "source": "node_vpn",
+      "target": "node_ticketed",
+      "label": "VPN troubleshooting didn't resolve the issue and a ticket was created",
+      "data": { "condition_type": "ai", "ai_condition": "VPN troubleshooting didn't resolve the issue and a ticket was created" }
+    },
+    {
+      "id": "e_general_resolved",
+      "source": "node_general",
+      "target": "node_resolved",
+      "label": "The issue has been resolved through troubleshooting",
+      "data": { "condition_type": "ai", "ai_condition": "The issue has been resolved through troubleshooting" }
+    },
+    {
+      "id": "e_general_ticket",
+      "source": "node_general",
+      "target": "node_ticketed",
+      "label": "The issue requires a support ticket and one was created",
+      "data": { "condition_type": "ai", "ai_condition": "The issue requires a support ticket and one was created" }
+    },
+    {
+      "id": "e_escalate_ticket",
+      "source": "node_escalate",
+      "target": "node_ticketed",
+      "label": "The escalation ticket has been created with all necessary details",
+      "data": { "condition_type": "ai", "ai_condition": "The escalation ticket has been created with all necessary details" }
+    }
+  ],
+  "entry_node_id": "node_triage"
+}

@@ -1,0 +1,248 @@
+{
+  "version": "1.0",
+  "id": "workflow_order_status",
+  "name": "Order Status & Returns",
+  "global_config": {
+    "stt": { "provider": "deepgram", "model": "nova-3", "language": "en" },
+    "llm": { "provider": "openai", "model": "gpt-4.1-mini", "temperature": 0.4 },
+    "tts": { "provider": "cartesia", "model": "sonic-3", "voice_id": "" },
+    "allow_interruptions": true
+  },
+  "parameters": [
+    { "name": "customer_name", "type": "string", "description": "Customer's name", "required": true },
+    { "name": "order_number", "type": "string", "description": "Order number (e.g. ORD-12345)", "required": true },
+    { "name": "intent", "type": "enum", "enum_values": ["check_status", "return", "cancel", "modify"], "description": "What the customer wants to do", "required": true }
+  ],
+  "tools": [
+    {
+      "id": "tool_lookup_order",
+      "name": "lookup_order",
+      "type": "webhook",
+      "description": "Look up an order by order number to get status, items, and tracking info",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "order_number": { "type": "string", "description": "The order number to look up" }
+        },
+        "required": ["order_number"]
+      },
+      "webhook": {
+        "url": "https://api.example.com/orders/{{order_number}}",
+        "method": "GET",
+        "headers": {},
+        "timeout_seconds": 10
+      }
+    }
+  ],
+  "mcp_servers": [],
+  "integrations": [],
+  "nodes": [
+    {
+      "id": "node_greeting",
+      "type": "conversation",
+      "position": { "x": 300, "y": 0 },
+      "data": {
+        "name": "Greeting Agent",
+        "instructions": "You are a customer service agent for an e-commerce company. Greet the customer, get their name and order number, and find out if they want to check order status, initiate a return, cancel an order, or modify an order.",
+        "on_enter_message": "Greet the customer and ask how you can help them with their order today.",
+        "tools": [],
+        "mcp_servers": [],
+        "extract_parameters": ["customer_name", "order_number", "intent"],
+        "overrides": {},
+        "integration_tools": []
+      }
+    },
+    {
+      "id": "node_fetch_order",
+      "type": "tool_call",
+      "position": { "x": 300, "y": 180 },
+      "data": {
+        "name": "Fetch Order",
+        "tool_id": "tool_lookup_order",
+        "input_mapping": { "order_number": "{{parameters.order_number}}" },
+        "output_variable": "order_data"
+      }
+    },
+    {
+      "id": "node_status",
+      "type": "conversation",
+      "position": { "x": 0, "y": 400 },
+      "data": {
+        "name": "Status Agent",
+        "instructions": "Report the order status to {{customer_name}}. Order data: {{variables.order_data}}. Share tracking information, estimated delivery date, and current status. If the order is delayed, apologize and explain.",
+        "on_enter_message": "Share the current status of order {{parameters.order_number}} with {{customer_name}}.",
+        "tools": [],
+        "mcp_servers": [],
+        "extract_parameters": [],
+        "overrides": {},
+        "integration_tools": []
+      }
+    },
+    {
+      "id": "node_return",
+      "type": "conversation",
+      "position": { "x": 220, "y": 400 },
+      "data": {
+        "name": "Returns Agent",
+        "instructions": "Help {{customer_name}} with a return for order {{parameters.order_number}}. Order data: {{variables.order_data}}. Check if the order is eligible for return (within 30 days). Walk them through the return process: print label, pack items, drop off at carrier. Offer store credit as an alternative to refund.",
+        "on_enter_message": "Help {{customer_name}} initiate a return for their order.",
+        "tools": [],
+        "mcp_servers": [],
+        "extract_parameters": [],
+        "overrides": {},
+        "integration_tools": []
+      }
+    },
+    {
+      "id": "node_cancel",
+      "type": "conversation",
+      "position": { "x": 440, "y": 400 },
+      "data": {
+        "name": "Cancellation Agent",
+        "instructions": "Help {{customer_name}} cancel order {{parameters.order_number}}. Order data: {{variables.order_data}}. Check if the order can still be cancelled (not yet shipped). If it's already shipped, explain that they'll need to do a return instead. Confirm the cancellation and explain the refund timeline (3-5 business days).",
+        "on_enter_message": "Check if order {{parameters.order_number}} can still be cancelled and explain the process to {{customer_name}}.",
+        "tools": [],
+        "mcp_servers": [],
+        "extract_parameters": [],
+        "overrides": {},
+        "integration_tools": []
+      }
+    },
+    {
+      "id": "node_modify",
+      "type": "conversation",
+      "position": { "x": 660, "y": 400 },
+      "data": {
+        "name": "Modification Agent",
+        "instructions": "Help {{customer_name}} modify order {{parameters.order_number}}. Order data: {{variables.order_data}}. Check if the order can be modified (not yet shipped). Help with address changes, item quantity changes, or other modifications. If it can't be modified, suggest cancelling and re-ordering.",
+        "on_enter_message": "Help {{customer_name}} with modifying their order.",
+        "tools": [],
+        "mcp_servers": [],
+        "extract_parameters": [],
+        "overrides": {},
+        "integration_tools": []
+      }
+    },
+    {
+      "id": "node_anything_else",
+      "type": "conversation",
+      "position": { "x": 300, "y": 600 },
+      "data": {
+        "name": "Anything Else Agent",
+        "instructions": "Ask {{customer_name}} if there's anything else you can help with. If they have another question, help them. If they're done, wrap up the call.",
+        "on_enter_message": "Ask {{customer_name}} if there's anything else you can help with today.",
+        "tools": ["tool_lookup_order"],
+        "mcp_servers": [],
+        "extract_parameters": [],
+        "overrides": {},
+        "integration_tools": []
+      }
+    },
+    {
+      "id": "node_end",
+      "type": "end_call",
+      "position": { "x": 300, "y": 780 },
+      "data": {
+        "name": "End Call",
+        "closing_message": "Thank you for calling, {{customer_name}}. We hope we've resolved everything for you. Have a great day!"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_greet_fetch",
+      "source": "node_greeting",
+      "target": "node_fetch_order",
+      "label": "The customer has provided their name, order number, and what they want to do",
+      "data": { "condition_type": "ai", "ai_condition": "The customer has provided their name, order number, and what they want to do" }
+    },
+    {
+      "id": "e_fetch_status",
+      "source": "node_fetch_order",
+      "target": "node_status",
+      "label": "intent = check_status",
+      "data": {
+        "condition_type": "rule",
+        "ai_condition": "",
+        "rule_variable": "parameters.intent",
+        "rule_operator": "equals",
+        "rule_value": "check_status"
+      }
+    },
+    {
+      "id": "e_fetch_return",
+      "source": "node_fetch_order",
+      "target": "node_return",
+      "label": "intent = return",
+      "data": {
+        "condition_type": "rule",
+        "ai_condition": "",
+        "rule_variable": "parameters.intent",
+        "rule_operator": "equals",
+        "rule_value": "return"
+      }
+    },
+    {
+      "id": "e_fetch_cancel",
+      "source": "node_fetch_order",
+      "target": "node_cancel",
+      "label": "intent = cancel",
+      "data": {
+        "condition_type": "rule",
+        "ai_condition": "",
+        "rule_variable": "parameters.intent",
+        "rule_operator": "equals",
+        "rule_value": "cancel"
+      }
+    },
+    {
+      "id": "e_fetch_modify",
+      "source": "node_fetch_order",
+      "target": "node_modify",
+      "label": "intent = modify",
+      "data": {
+        "condition_type": "rule",
+        "ai_condition": "",
+        "rule_variable": "parameters.intent",
+        "rule_operator": "equals",
+        "rule_value": "modify"
+      }
+    },
+    {
+      "id": "e_status_else",
+      "source": "node_status",
+      "target": "node_anything_else",
+      "label": "The order status has been communicated",
+      "data": { "condition_type": "ai", "ai_condition": "The order status has been communicated" }
+    },
+    {
+      "id": "e_return_else",
+      "source": "node_return",
+      "target": "node_anything_else",
+      "label": "The return process has been explained or initiated",
+      "data": { "condition_type": "ai", "ai_condition": "The return process has been explained or initiated" }
+    },
+    {
+      "id": "e_cancel_else",
+      "source": "node_cancel",
+      "target": "node_anything_else",
+      "label": "The cancellation has been handled",
+      "data": { "condition_type": "ai", "ai_condition": "The cancellation has been handled" }
+    },
+    {
+      "id": "e_modify_else",
+      "source": "node_modify",
+      "target": "node_anything_else",
+      "label": "The modification has been handled",
+      "data": { "condition_type": "ai", "ai_condition": "The modification has been handled" }
+    },
+    {
+      "id": "e_else_end",
+      "source": "node_anything_else",
+      "target": "node_end",
+      "label": "The customer is satisfied and has no more questions",
+      "data": { "condition_type": "ai", "ai_condition": "The customer is satisfied and has no more questions" }
+    }
+  ],
+  "entry_node_id": "node_greeting"
+}

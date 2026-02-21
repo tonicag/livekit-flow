@@ -1,0 +1,20 @@
+[project]
+name = "workflow-agent"
+version = "0.1.0"
+description = "Dynamic voice AI agent factory for LiveKit"
+requires-python = ">=3.10"
+dependencies = [
+    "livekit-agents[mcp,silero,turn-detector]~=1.4",
+    "livekit-plugins-openai",
+    "livekit-plugins-deepgram",
+    "livekit-plugins-cartesia",
+    "httpx",
+    "pydantic>=2.0",
+    "python-dotenv",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+]

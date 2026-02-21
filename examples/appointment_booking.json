@@ -1,0 +1,186 @@
+{
+  "version": "1.0",
+  "id": "workflow_appointment_booking",
+  "name": "Appointment Booking",
+  "global_config": {
+    "stt": { "provider": "deepgram", "model": "nova-3", "language": "en" },
+    "llm": { "provider": "openai", "model": "gpt-4.1-mini", "temperature": 0.6 },
+    "tts": { "provider": "cartesia", "model": "sonic-3", "voice_id": "" },
+    "allow_interruptions": true
+  },
+  "parameters": [
+    { "name": "caller_name", "type": "string", "description": "Caller's full name", "required": true },
+    { "name": "phone_number", "type": "string", "description": "Caller's phone number", "required": true },
+    { "name": "appointment_type", "type": "enum", "enum_values": ["consultation", "follow_up", "urgent"], "description": "Type of appointment requested", "required": true },
+    { "name": "preferred_date", "type": "string", "description": "Preferred date for the appointment", "required": true },
+    { "name": "preferred_time", "type": "string", "description": "Preferred time slot", "required": false }
+  ],
+  "tools": [
+    {
+      "id": "tool_check_availability",
+      "name": "check_availability",
+      "type": "webhook",
+      "description": "Check available appointment slots for a given date",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "date": { "type": "string", "description": "Date to check (YYYY-MM-DD)" },
+          "type": { "type": "string", "description": "Appointment type" }
+        },
+        "required": ["date"]
+      },
+      "webhook": {
+        "url": "https://api.example.com/availability",
+        "method": "POST",
+        "headers": { "Authorization": "Bearer {{api_key}}" },
+        "timeout_seconds": 10
+      }
+    },
+    {
+      "id": "tool_book_appointment",
+      "name": "book_appointment",
+      "type": "webhook",
+      "description": "Book an appointment for the caller",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "phone": { "type": "string" },
+          "date": { "type": "string" },
+          "time": { "type": "string" },
+          "type": { "type": "string" }
+        },
+        "required": ["name", "phone", "date", "time", "type"]
+      },
+      "webhook": {
+        "url": "https://api.example.com/appointments",
+        "method": "POST",
+        "headers": { "Authorization": "Bearer {{api_key}}" },
+        "timeout_seconds": 10
+      }
+    }
+  ],
+  "mcp_servers": [],
+  "integrations": [],
+  "nodes": [
+    {
+      "id": "node_welcome",
+      "type": "conversation",
+      "position": { "x": 300, "y": 0 },
+      "data": {
+        "name": "Welcome Agent",
+        "instructions": "You are a friendly receptionist at a medical clinic. Greet the caller warmly, get their name and phone number, and ask what type of appointment they need (consultation, follow-up, or urgent visit). Be professional and efficient.",
+        "on_enter_message": "Welcome the caller to the clinic and ask how you can help them schedule an appointment today.",
+        "tools": [],
+        "mcp_servers": [],
+        "extract_parameters": ["caller_name", "phone_number", "appointment_type"],
+        "overrides": {},
+        "integration_tools": []
+      }
+    },
+    {
+      "id": "node_urgent_handler",
+      "type": "conversation",
+      "position": { "x": 50, "y": 300 },
+      "data": {
+        "name": "Urgent Care Agent",
+        "instructions": "This is an urgent appointment request from {{caller_name}} ({{phone_number}}). Let them know that urgent cases are prioritized and you'll find the earliest available slot today. Ask about the nature of their urgent concern to ensure proper preparation.",
+        "on_enter_message": "Let {{caller_name}} know you understand this is urgent and you're prioritizing their appointment.",
+        "tools": ["tool_check_availability"],
+        "mcp_servers": [],
+        "extract_parameters": ["preferred_date"],
+        "overrides": {},
+        "integration_tools": []
+      }
+    },
+    {
+      "id": "node_scheduling",
+      "type": "conversation",
+      "position": { "x": 500, "y": 300 },
+      "data": {
+        "name": "Scheduling Agent",
+        "instructions": "Help {{caller_name}} find and book an appointment. They want a {{appointment_type}} appointment. Use the availability checker to find open slots, then use the booking tool to confirm. Suggest alternative times if the preferred slot is not available.",
+        "on_enter_message": "Ask {{caller_name}} what date and time works best for their {{appointment_type}} appointment.",
+        "tools": ["tool_check_availability", "tool_book_appointment"],
+        "mcp_servers": [],
+        "extract_parameters": ["preferred_date", "preferred_time"],
+        "overrides": {},
+        "integration_tools": []
+      }
+    },
+    {
+      "id": "node_confirmation",
+      "type": "conversation",
+      "position": { "x": 300, "y": 500 },
+      "data": {
+        "name": "Confirmation Agent",
+        "instructions": "Summarize the booked appointment for {{caller_name}}. Confirm the date, time, appointment type, and any preparation instructions. Ask if they have any questions.",
+        "on_enter_message": "Confirm the appointment details with {{caller_name}} and provide any preparation instructions.",
+        "tools": [],
+        "mcp_servers": [],
+        "extract_parameters": [],
+        "overrides": {},
+        "integration_tools": []
+      }
+    },
+    {
+      "id": "node_end",
+      "type": "end_call",
+      "position": { "x": 300, "y": 700 },
+      "data": {
+        "name": "End Call",
+        "closing_message": "Thank you for scheduling with us, {{caller_name}}. We look forward to seeing you. Have a wonderful day!"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_welcome_urgent",
+      "source": "node_welcome",
+      "target": "node_urgent_handler",
+      "label": "appointment_type = urgent",
+      "data": {
+        "condition_type": "rule",
+        "ai_condition": "",
+        "rule_variable": "parameters.appointment_type",
+        "rule_operator": "equals",
+        "rule_value": "urgent"
+      }
+    },
+    {
+      "id": "e_welcome_scheduling",
+      "source": "node_welcome",
+      "target": "node_scheduling",
+      "label": "appointment_type \u2260 urgent",
+      "data": {
+        "condition_type": "rule",
+        "ai_condition": "",
+        "rule_variable": "parameters.appointment_type",
+        "rule_operator": "not_equals",
+        "rule_value": "urgent"
+      }
+    },
+    {
+      "id": "e_urgent_confirm",
+      "source": "node_urgent_handler",
+      "target": "node_confirmation",
+      "label": "The urgent appointment has been booked",
+      "data": { "condition_type": "ai", "ai_condition": "The urgent appointment has been booked" }
+    },
+    {
+      "id": "e_schedule_confirm",
+      "source": "node_scheduling",
+      "target": "node_confirmation",
+      "label": "The appointment has been successfully booked",
+      "data": { "condition_type": "ai", "ai_condition": "The appointment has been successfully booked" }
+    },
+    {
+      "id": "e_confirm_end",
+      "source": "node_confirmation",
+      "target": "node_end",
+      "label": "The caller has confirmed and has no more questions",
+      "data": { "condition_type": "ai", "ai_condition": "The caller has confirmed and has no more questions" }
+    }
+  ],
+  "entry_node_id": "node_welcome"
+}

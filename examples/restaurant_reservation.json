@@ -1,0 +1,137 @@
+{
+  "version": "1.0",
+  "id": "workflow_restaurant_reservation",
+  "name": "Restaurant Reservation",
+  "global_config": {
+    "stt": { "provider": "deepgram", "model": "nova-3", "language": "en" },
+    "llm": { "provider": "openai", "model": "gpt-4.1-mini", "temperature": 0.7 },
+    "tts": { "provider": "cartesia", "model": "sonic-3", "voice_id": "" },
+    "allow_interruptions": true
+  },
+  "parameters": [
+    { "name": "guest_name", "type": "string", "description": "Guest's name for the reservation", "required": true },
+    { "name": "party_size", "type": "number", "description": "Number of guests", "required": true },
+    { "name": "date", "type": "string", "description": "Reservation date", "required": true },
+    { "name": "time", "type": "string", "description": "Reservation time", "required": true },
+    { "name": "dietary_restrictions", "type": "string", "description": "Any dietary restrictions or allergies", "required": false },
+    { "name": "special_occasion", "type": "string", "description": "Special occasion (birthday, anniversary, etc.)", "required": false }
+  ],
+  "tools": [],
+  "mcp_servers": [],
+  "integrations": [],
+  "nodes": [
+    {
+      "id": "node_host",
+      "type": "conversation",
+      "position": { "x": 300, "y": 0 },
+      "data": {
+        "name": "Host",
+        "instructions": "You are the host at a fine dining restaurant called 'La Maison'. Be warm, welcoming, and slightly formal. Ask for the guest's name, party size, preferred date and time. Mention that you have both indoor and patio seating available. Also ask if this is for a special occasion.",
+        "on_enter_message": "Welcome the caller to La Maison and ask how you can help them with a reservation.",
+        "tools": [],
+        "mcp_servers": [],
+        "extract_parameters": ["guest_name", "party_size", "date", "time", "special_occasion"],
+        "overrides": {},
+        "integration_tools": []
+      }
+    },
+    {
+      "id": "node_large_party",
+      "type": "conversation",
+      "position": { "x": 50, "y": 300 },
+      "data": {
+        "name": "Private Dining Agent",
+        "instructions": "{{guest_name}}'s party of {{party_size}} is large enough for our private dining room. Explain the private dining options: Private Room (up to 12 guests, $500 minimum), Semi-Private (up to 20, $1000 minimum). Both include a dedicated server and customizable prix fixe menu. Ask about dietary restrictions and any special requests.",
+        "on_enter_message": "Let {{guest_name}} know about the private dining options available for their party of {{party_size}}.",
+        "tools": [],
+        "mcp_servers": [],
+        "extract_parameters": ["dietary_restrictions"],
+        "overrides": {},
+        "integration_tools": []
+      }
+    },
+    {
+      "id": "node_standard",
+      "type": "conversation",
+      "position": { "x": 500, "y": 300 },
+      "data": {
+        "name": "Standard Booking Agent",
+        "instructions": "Confirm the reservation details for {{guest_name}}: party of {{party_size}} on {{date}} at {{time}}. Ask about seating preference (indoor or patio). Mention that the patio has lovely garden views. Ask about any dietary restrictions or allergies. If it's a special occasion ({{special_occasion}}), offer to arrange a complimentary dessert.",
+        "on_enter_message": "Confirm the reservation details with {{guest_name}} and ask about any preferences.",
+        "tools": [],
+        "mcp_servers": [],
+        "extract_parameters": ["dietary_restrictions"],
+        "overrides": {},
+        "integration_tools": []
+      }
+    },
+    {
+      "id": "node_confirm",
+      "type": "conversation",
+      "position": { "x": 300, "y": 500 },
+      "data": {
+        "name": "Confirmation",
+        "instructions": "Summarize the complete reservation for {{guest_name}}: date, time, party size, seating, dietary notes, and any special occasion arrangements. Mention the cancellation policy: please cancel at least 4 hours in advance. Offer to send a confirmation text. Ask if there's anything else.",
+        "on_enter_message": "Confirm all the reservation details with {{guest_name}} and mention the cancellation policy.",
+        "tools": [],
+        "mcp_servers": [],
+        "extract_parameters": [],
+        "overrides": {},
+        "integration_tools": []
+      }
+    },
+    {
+      "id": "node_end",
+      "type": "end_call",
+      "position": { "x": 300, "y": 680 },
+      "data": {
+        "name": "End Call",
+        "closing_message": "We look forward to welcoming you to La Maison, {{guest_name}}. Bon appetit!"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_host_large",
+      "source": "node_host",
+      "target": "node_large_party",
+      "label": "party_size > 6",
+      "data": {
+        "condition_type": "rule",
+        "ai_condition": "",
+        "rule_variable": "parameters.party_size",
+        "rule_operator": "gt",
+        "rule_value": "6"
+      }
+    },
+    {
+      "id": "e_host_standard",
+      "source": "node_host",
+      "target": "node_standard",
+      "label": "Standard reservation details collected",
+      "data": { "condition_type": "ai", "ai_condition": "The guest has provided their name, party size, date, and time, and the party size is 6 or fewer" }
+    },
+    {
+      "id": "e_large_confirm",
+      "source": "node_large_party",
+      "target": "node_confirm",
+      "label": "Private dining option has been selected and dietary restrictions discussed",
+      "data": { "condition_type": "ai", "ai_condition": "Private dining option has been selected and dietary restrictions discussed" }
+    },
+    {
+      "id": "e_standard_confirm",
+      "source": "node_standard",
+      "target": "node_confirm",
+      "label": "Seating preference and dietary restrictions have been discussed",
+      "data": { "condition_type": "ai", "ai_condition": "Seating preference and dietary restrictions have been discussed" }
+    },
+    {
+      "id": "e_confirm_end",
+      "source": "node_confirm",
+      "target": "node_end",
+      "label": "The reservation is confirmed and the guest has no more questions",
+      "data": { "condition_type": "ai", "ai_condition": "The reservation is confirmed and the guest has no more questions" }
+    }
+  ],
+  "entry_node_id": "node_host"
+}

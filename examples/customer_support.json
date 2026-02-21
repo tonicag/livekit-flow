@@ -1,0 +1,217 @@
+{
+  "version": "1.0",
+  "id": "workflow_sample_cs",
+  "name": "Customer Support",
+  "global_config": {
+    "stt": {
+      "provider": "deepgram",
+      "model": "nova-3",
+      "language": "en"
+    },
+    "llm": {
+      "provider": "openai",
+      "model": "gpt-4.1-mini",
+      "temperature": 0.7
+    },
+    "tts": {
+      "provider": "cartesia",
+      "model": "sonic-3",
+      "voice_id": ""
+    },
+    "allow_interruptions": false
+  },
+  "parameters": [
+    {
+      "name": "customer_name",
+      "type": "string",
+      "description": "Customer's name",
+      "required": true
+    },
+    {
+      "name": "issue_type",
+      "type": "enum",
+      "enum_values": [
+        "billing",
+        "tech",
+        "general"
+      ],
+      "description": "Type of issue",
+      "required": true
+    },
+    {
+      "name": "test",
+      "type": "number",
+      "description": "",
+      "required": true
+    }
+  ],
+  "tools": [],
+  "mcp_servers": [
+    {
+      "id": "mcp_mlv79h5z",
+      "name": "New MCP Server",
+      "type": "http",
+      "url": "",
+      "allowed_tools": []
+    }
+  ],
+  "nodes": [
+    {
+      "id": "node_greeting",
+      "type": "conversation",
+      "position": {
+        "x": 250,
+        "y": 0
+      },
+      "data": {
+        "name": "Greeting Agent",
+        "instructions": "You are a friendly customer support agent. Your job is to greet the customer, learn their name and what issue they need help with. Be warm and professional.",
+        "on_enter_message": "Greet the customer and ask how you can help them today.",
+        "tools": [],
+        "mcp_servers": [],
+        "extract_parameters": [
+          "customer_name",
+          "issue_type"
+        ],
+        "overrides": {}
+      }
+    },
+    {
+      "id": "node_billing",
+      "type": "conversation",
+      "position": {
+        "x": 0,
+        "y": 300
+      },
+      "data": {
+        "name": "Billing Agent",
+        "instructions": "You are a billing specialist. Help {{customer_name}} with their billing question. You can look up account information, explain charges, and process refunds. Be thorough and empathetic.",
+        "on_enter_message": "Introduce yourself as a billing specialist and ask {{customer_name}} about their billing concern.",
+        "tools": [],
+        "mcp_servers": [
+          "mcp_mlv79h5z"
+        ],
+        "extract_parameters": [],
+        "overrides": {}
+      }
+    },
+    {
+      "id": "node_tech",
+      "type": "conversation",
+      "position": {
+        "x": 250,
+        "y": 300
+      },
+      "data": {
+        "name": "Tech Support Agent",
+        "instructions": "You are a technical support specialist. Help {{customer_name}} troubleshoot their technical issue. Ask clarifying questions to diagnose the problem.",
+        "on_enter_message": "Introduce yourself as a tech support specialist and ask {{customer_name}} to describe their technical issue.",
+        "tools": [],
+        "mcp_servers": [],
+        "extract_parameters": [],
+        "overrides": {}
+      }
+    },
+    {
+      "id": "node_general",
+      "type": "conversation",
+      "position": {
+        "x": 500,
+        "y": 300
+      },
+      "data": {
+        "name": "General Agent",
+        "instructions": "You are a general support agent. Help {{customer_name}} with their inquiry. If you can't resolve it, let them know you'll escalate.",
+        "on_enter_message": "Ask {{customer_name}} how you can assist them today.",
+        "tools": [],
+        "mcp_servers": [],
+        "extract_parameters": [],
+        "overrides": {}
+      }
+    },
+    {
+      "id": "node_end",
+      "type": "end_call",
+      "position": {
+        "x": 250,
+        "y": 500
+      },
+      "data": {
+        "name": "End Call",
+        "closing_message": "Thank you for contacting us, {{customer_name}}. Have a great day!"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge_greet_billing",
+      "source": "node_greeting",
+      "target": "node_billing",
+      "label": "issue_type = billing",
+      "data": {
+        "condition_type": "rule",
+        "ai_condition": "",
+        "rule_variable": "parameters.issue_type",
+        "rule_operator": "equals",
+        "rule_value": "billing"
+      }
+    },
+    {
+      "id": "edge_greet_tech",
+      "source": "node_greeting",
+      "target": "node_tech",
+      "label": "issue_type = tech",
+      "data": {
+        "condition_type": "rule",
+        "ai_condition": "",
+        "rule_variable": "parameters.issue_type",
+        "rule_operator": "equals",
+        "rule_value": "tech"
+      }
+    },
+    {
+      "id": "edge_greet_general",
+      "source": "node_greeting",
+      "target": "node_general",
+      "label": "issue_type = general",
+      "data": {
+        "condition_type": "rule",
+        "ai_condition": "",
+        "rule_variable": "parameters.issue_type",
+        "rule_operator": "equals",
+        "rule_value": "general"
+      }
+    },
+    {
+      "id": "edge_billing_end",
+      "source": "node_billing",
+      "target": "node_end",
+      "label": "The billing issue has been resolved and the customer is satisfied",
+      "data": {
+        "condition_type": "ai",
+        "ai_condition": "The billing issue has been resolved and the customer is satisfied"
+      }
+    },
+    {
+      "id": "edge_tech_end",
+      "source": "node_tech",
+      "target": "node_end",
+      "label": "The technical issue has been resolved",
+      "data": {
+        "condition_type": "ai",
+        "ai_condition": "The technical issue has been resolved"
+      }
+    },
+    {
+      "id": "edge_general_end",
+      "source": "node_general",
+      "target": "node_end",
+      "label": "The customer's inquiry has been addressed",
+      "data": {
+        "condition_type": "ai",
+        "ai_condition": "The customer's inquiry has been addressed"
+      }
+    }
+  ],
+  "entry_node_id": "node_greeting"
+}

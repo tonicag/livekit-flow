@@ -1,0 +1,203 @@
+{
+  "version": "1.0",
+  "id": "workflow_lead_qualification",
+  "name": "Sales Lead Qualification",
+  "global_config": {
+    "stt": { "provider": "deepgram", "model": "nova-3", "language": "en" },
+    "llm": { "provider": "openai", "model": "gpt-4.1-mini", "temperature": 0.5 },
+    "tts": { "provider": "cartesia", "model": "sonic-3", "voice_id": "" },
+    "allow_interruptions": true
+  },
+  "parameters": [
+    { "name": "lead_name", "type": "string", "description": "Name of the lead", "required": true },
+    { "name": "company", "type": "string", "description": "Company name", "required": true },
+    { "name": "company_size", "type": "enum", "enum_values": ["1-10", "11-50", "51-200", "201-1000", "1000+"], "description": "Number of employees", "required": true },
+    { "name": "budget", "type": "enum", "enum_values": ["under_10k", "10k_50k", "50k_100k", "over_100k"], "description": "Estimated budget range", "required": true },
+    { "name": "timeline", "type": "enum", "enum_values": ["immediate", "1_3_months", "3_6_months", "6_plus_months"], "description": "Purchase timeline", "required": true },
+    { "name": "use_case", "type": "string", "description": "Primary use case or pain point", "required": true },
+    { "name": "email", "type": "string", "description": "Lead's email address", "required": true }
+  ],
+  "tools": [],
+  "mcp_servers": [],
+  "integrations": [
+    {
+      "id": "intg_hubspot_1",
+      "integration_id": "hubspot",
+      "name": "Sales HubSpot",
+      "credentials": { "api_key": "" }
+    }
+  ],
+  "nodes": [
+    {
+      "id": "node_intro",
+      "type": "conversation",
+      "position": { "x": 300, "y": 0 },
+      "data": {
+        "name": "Intro Agent",
+        "instructions": "You are a friendly and professional sales development representative for a SaaS company. Your job is to warmly greet the caller, introduce yourself, and learn their name, company, and what brought them to us. Be conversational, not scripted. Don't ask all questions at once.",
+        "on_enter_message": "Welcome the caller, introduce yourself as a sales specialist, and ask what brought them to us today.",
+        "tools": [],
+        "mcp_servers": [],
+        "extract_parameters": ["lead_name", "company", "email"],
+        "overrides": {},
+        "integration_tools": []
+      }
+    },
+    {
+      "id": "node_crm_lookup",
+      "type": "integration",
+      "position": { "x": 300, "y": 180 },
+      "data": {
+        "name": "CRM Lookup",
+        "integration_instance_id": "intg_hubspot_1",
+        "action_id": "lookup_contact",
+        "input_mapping": { "email": "{{parameters.email}}" },
+        "output_variable": "crm_contact"
+      }
+    },
+    {
+      "id": "node_qualification",
+      "type": "conversation",
+      "position": { "x": 300, "y": 360 },
+      "data": {
+        "name": "Qualification Agent",
+        "instructions": "You are qualifying {{lead_name}} from {{company}}. CRM data: {{variables.crm_contact}}. Ask about: company size, budget range, timeline, and their primary use case/pain point. Ask naturally, one topic at a time. Listen actively and relate their answers back to how the product can help.",
+        "on_enter_message": "Continue the conversation with {{lead_name}} by asking about their company's needs and challenges.",
+        "tools": [],
+        "mcp_servers": [],
+        "extract_parameters": ["company_size", "budget", "timeline", "use_case"],
+        "overrides": {},
+        "integration_tools": []
+      }
+    },
+    {
+      "id": "node_hot_lead",
+      "type": "conversation",
+      "position": { "x": 50, "y": 560 },
+      "data": {
+        "name": "Hot Lead Agent",
+        "instructions": "{{lead_name}} from {{company}} is a high-priority lead! Their use case: {{use_case}}. Be enthusiastic but not pushy. Offer to schedule a demo with a senior account executive this week. Emphasize that you'll fast-track their evaluation. Create their contact in HubSpot if they're not already there.",
+        "on_enter_message": "Express excitement about the fit and offer to schedule a personalized demo with a senior specialist.",
+        "tools": [],
+        "mcp_servers": [],
+        "extract_parameters": [],
+        "overrides": {},
+        "integration_tools": [
+          {
+            "integration_instance_id": "intg_hubspot_1",
+            "action_id": "create_contact",
+            "input_mapping": {
+              "email": "{{parameters.email}}",
+              "firstname": "{{parameters.lead_name}}"
+            },
+            "output_variable": "crm_created"
+          }
+        ]
+      }
+    },
+    {
+      "id": "node_warm_lead",
+      "type": "conversation",
+      "position": { "x": 300, "y": 560 },
+      "data": {
+        "name": "Warm Lead Agent",
+        "instructions": "{{lead_name}} from {{company}} is a warm lead. Their use case: {{use_case}}. Offer to send them relevant case studies and schedule a follow-up call. Be helpful and informative. Answer any initial questions they have about the product.",
+        "on_enter_message": "Share some relevant information about how similar companies use the product and offer to schedule a follow-up.",
+        "tools": [],
+        "mcp_servers": [],
+        "extract_parameters": [],
+        "overrides": {},
+        "integration_tools": []
+      }
+    },
+    {
+      "id": "node_cold_lead",
+      "type": "conversation",
+      "position": { "x": 550, "y": 560 },
+      "data": {
+        "name": "Cold Lead Agent",
+        "instructions": "{{lead_name}} from {{company}} doesn't meet our ideal customer criteria right now. Be polite and helpful. Offer free resources (blog, documentation, community). Suggest they revisit when their needs grow. Don't be dismissive — they may refer others or come back later.",
+        "on_enter_message": "Thank {{lead_name}} for their interest and share some free resources that might be helpful for their current stage.",
+        "tools": [],
+        "mcp_servers": [],
+        "extract_parameters": [],
+        "overrides": {},
+        "integration_tools": []
+      }
+    },
+    {
+      "id": "node_end",
+      "type": "end_call",
+      "position": { "x": 300, "y": 760 },
+      "data": {
+        "name": "End Call",
+        "closing_message": "It was great speaking with you, {{lead_name}}. We'll be in touch soon. Have a wonderful day!"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_intro_lookup",
+      "source": "node_intro",
+      "target": "node_crm_lookup",
+      "label": "The caller has shared their name, company, and email address",
+      "data": { "condition_type": "ai", "ai_condition": "The caller has shared their name, company, and email address" }
+    },
+    {
+      "id": "e_lookup_qualify",
+      "source": "node_crm_lookup",
+      "target": "node_qualification",
+      "label": "",
+      "data": { "condition_type": "always", "ai_condition": "" }
+    },
+    {
+      "id": "e_qualify_hot",
+      "source": "node_qualification",
+      "target": "node_hot_lead",
+      "label": "Lead is hot — high budget and urgent timeline",
+      "data": { "condition_type": "ai", "ai_condition": "All qualification parameters have been collected AND the lead has budget over 50k (50k_100k or over_100k) and timeline under 3 months (immediate or 1_3_months), OR company size over 200 (201-1000 or 1000+) with immediate timeline. This is a hot lead — transfer now." }
+    },
+    {
+      "id": "e_qualify_warm",
+      "source": "node_qualification",
+      "target": "node_warm_lead",
+      "label": "budget \u2260 under_10k",
+      "data": {
+        "condition_type": "rule",
+        "ai_condition": "",
+        "rule_variable": "parameters.budget",
+        "rule_operator": "not_equals",
+        "rule_value": "under_10k"
+      }
+    },
+    {
+      "id": "e_qualify_cold",
+      "source": "node_qualification",
+      "target": "node_cold_lead",
+      "label": "Low budget — cold lead",
+      "data": { "condition_type": "ai", "ai_condition": "All qualification parameters have been collected and the lead has a budget under 10k. This is a cold lead." }
+    },
+    {
+      "id": "e_hot_end",
+      "source": "node_hot_lead",
+      "target": "node_end",
+      "label": "A demo has been discussed and next steps are clear",
+      "data": { "condition_type": "ai", "ai_condition": "A demo has been discussed and next steps are clear" }
+    },
+    {
+      "id": "e_warm_end",
+      "source": "node_warm_lead",
+      "target": "node_end",
+      "label": "Follow-up has been arranged and the caller has no more questions",
+      "data": { "condition_type": "ai", "ai_condition": "Follow-up has been arranged and the caller has no more questions" }
+    },
+    {
+      "id": "e_cold_end",
+      "source": "node_cold_lead",
+      "target": "node_end",
+      "label": "Resources have been shared and the conversation is wrapping up",
+      "data": { "condition_type": "ai", "ai_condition": "Resources have been shared and the conversation is wrapping up" }
+    }
+  ],
+  "entry_node_id": "node_intro"
+}
