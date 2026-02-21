@@ -12,12 +12,31 @@ logger = logging.getLogger(__name__)
 
 
 def evaluate_edge_rule(edge_data: EdgeData, session: WorkflowSession) -> bool:
-    """Evaluate a rule-based condition from an edge against session state."""
+    """Evaluate a rule-based condition from an edge against session state.
+
+    IMPORTANT: comparison operators (equals, not_equals, contains, gt, lt)
+    return False when the variable is unset (None or ""). Only the exists /
+    not_exists operators should handle the unset case. This prevents rule
+    edges from firing before a conversation agent has had a chance to
+    extract the parameter being checked.
+    """
     variable = edge_data.rule_variable
     value = _resolve_variable(variable, session)
     target = edge_data.rule_value
 
     op = edge_data.rule_operator
+
+    # exists / not_exists work on any value including None
+    if op == "exists":
+        return value is not None and value != ""
+    elif op == "not_exists":
+        return value is None or value == ""
+
+    # All other operators require the variable to be set.
+    # An unset variable is "unknown" — it cannot satisfy any comparison.
+    if value is None or value == "":
+        return False
+
     if op == "equals":
         return str(value).lower() == str(target).lower()
     elif op == "not_equals":
@@ -34,10 +53,6 @@ def evaluate_edge_rule(edge_data: EdgeData, session: WorkflowSession) -> bool:
             return float(value) < float(target)
         except (ValueError, TypeError):
             return False
-    elif op == "exists":
-        return value is not None and value != ""
-    elif op == "not_exists":
-        return value is None or value == ""
     else:
         logger.warning(f"Unknown operator: {op}")
         return False

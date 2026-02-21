@@ -128,6 +128,70 @@ class TestNotExists:
         assert evaluate_edge_rule(ed, session) is True
 
 
+class TestUnsetVariableGuard:
+    """Regression tests: unset (None / '') variables must return False for all
+    comparison operators. This prevents rule edges from firing before a
+    conversation agent has extracted the parameter.
+
+    Bug scenario (lead_qualification workflow):
+      Qualification Agent has edge ``budget != under_10k`` to Warm Lead.
+      ``budget`` hasn't been extracted yet (None). Old engine compared
+      ``str(None) != "under_10k"`` → True, skipping the agent entirely.
+    """
+
+    def test_not_equals_none_returns_false(self, session):
+        """The exact bug: not_equals must not match when variable is None."""
+        ed = EdgeData(condition_type="rule", rule_variable="parameters.budget", rule_operator="not_equals", rule_value="under_10k")
+        assert evaluate_edge_rule(ed, session) is False
+
+    def test_not_equals_empty_string_returns_false(self, session):
+        session.parameters["budget"] = ""
+        ed = EdgeData(condition_type="rule", rule_variable="parameters.budget", rule_operator="not_equals", rule_value="under_10k")
+        assert evaluate_edge_rule(ed, session) is False
+
+    def test_equals_none_returns_false(self, session):
+        ed = EdgeData(condition_type="rule", rule_variable="parameters.budget", rule_operator="equals", rule_value="enterprise")
+        assert evaluate_edge_rule(ed, session) is False
+
+    def test_equals_empty_string_returns_false(self, session):
+        session.parameters["budget"] = ""
+        ed = EdgeData(condition_type="rule", rule_variable="parameters.budget", rule_operator="equals", rule_value="enterprise")
+        assert evaluate_edge_rule(ed, session) is False
+
+    def test_contains_none_returns_false(self, session):
+        ed = EdgeData(condition_type="rule", rule_variable="parameters.budget", rule_operator="contains", rule_value="10k")
+        assert evaluate_edge_rule(ed, session) is False
+
+    def test_gt_none_returns_false(self, session):
+        ed = EdgeData(condition_type="rule", rule_variable="parameters.budget", rule_operator="gt", rule_value="5")
+        assert evaluate_edge_rule(ed, session) is False
+
+    def test_lt_none_returns_false(self, session):
+        ed = EdgeData(condition_type="rule", rule_variable="parameters.budget", rule_operator="lt", rule_value="5")
+        assert evaluate_edge_rule(ed, session) is False
+
+    def test_exists_none_returns_false(self, session):
+        """exists correctly returns False for None — this was already working."""
+        ed = EdgeData(condition_type="rule", rule_variable="parameters.budget", rule_operator="exists")
+        assert evaluate_edge_rule(ed, session) is False
+
+    def test_not_exists_none_returns_true(self, session):
+        """not_exists correctly returns True for None — this was already working."""
+        ed = EdgeData(condition_type="rule", rule_variable="parameters.budget", rule_operator="not_exists")
+        assert evaluate_edge_rule(ed, session) is True
+
+    def test_not_equals_works_when_variable_is_set(self, session):
+        """When the variable IS set, not_equals should still work normally."""
+        session.parameters["budget"] = "50k_100k"
+        ed = EdgeData(condition_type="rule", rule_variable="parameters.budget", rule_operator="not_equals", rule_value="under_10k")
+        assert evaluate_edge_rule(ed, session) is True
+
+    def test_not_equals_same_value_returns_false(self, session):
+        session.parameters["budget"] = "under_10k"
+        ed = EdgeData(condition_type="rule", rule_variable="parameters.budget", rule_operator="not_equals", rule_value="under_10k")
+        assert evaluate_edge_rule(ed, session) is False
+
+
 class TestUnknownOperator:
     def test_returns_false(self, session):
         ed = EdgeData(condition_type="rule", rule_variable="parameters.name", rule_operator="fancy_op", rule_value="x")
